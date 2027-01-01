@@ -1,0 +1,348 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'dhivyathirusty@gmail.com';
+    }
+
+    function isClassroomTeacher(roomId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/classrooms/$(roomId))
+        && get(/databases/$(database)/documents/classrooms/$(roomId)).data.teacherId == request.auth.uid;
+    }
+
+    function isClassroomMember(roomId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/classrooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'totalScore', 'stars', 'bonusStars', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'totalScore', 'stars', 'bonusStars', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.role in ['teacher', 'student']
+        && data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 1000000
+        && data.stars is number && data.stars >= 0 && data.stars <= 100000
+        && data.bonusStars is number && data.bonusStars >= 0 && data.bonusStars <= 100000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEnrollment(data, roomId) {
+      return data.keys().hasAll(['roomId', 'roomCode', 'name', 'teacherName', 'joinedAt'])
+        && data.keys().hasOnly(['roomId', 'roomCode', 'name', 'teacherName', 'joinedAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidRoomCode(data.roomCode)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidRoomCodeDoc(data, roomCode) {
+      return data.keys().hasAll(['roomId', 'roomCode', 'name', 'teacherId', 'teacherName', 'createdAt'])
+        && data.keys().hasOnly(['roomId', 'roomCode', 'name', 'teacherId', 'teacherName', 'createdAt'])
+        && isValidId(data.roomId)
+        && isValidRoomCode(data.roomCode)
+        && data.roomCode == roomCode
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && isValidId(data.teacherId)
+        && data.teacherId == request.auth.uid
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidClassroom(data, roomId) {
+      return data.keys().hasAll(['id', 'name', 'roomCode', 'teacherId', 'teacherName', 'activeQuestionId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'roomCode', 'teacherId', 'teacherName', 'activeQuestionId', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == roomId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && isValidRoomCode(data.roomCode)
+        && isValidId(data.teacherId)
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80
+        && (data.activeQuestionId == null || (data.activeQuestionId is string && data.activeQuestionId.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMember(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'score', 'autoStars', 'bonusStars', 'lastResponseId', 'joinedAt'])
+        && data.keys().hasOnly(['userId', 'name', 'score', 'autoStars', 'bonusStars', 'lastResponseId', 'joinedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.score is number && data.score >= 0 && data.score <= 1000000
+        && data.autoStars is number && data.autoStars >= 0 && data.autoStars <= 100000
+        && data.autoStars == math.floor(data.score / 100)
+        && data.bonusStars is number && data.bonusStars >= 0 && data.bonusStars <= 100000
+        && (data.lastResponseId == null || isValidId(data.lastResponseId))
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidQuestion(data, questionId) {
+      return data.keys().hasAll(['id', 'text', 'codeSnippet', 'options', 'correctOption', 'points', 'timerSeconds', 'status', 'reopenCount', 'endTime', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'text', 'codeSnippet', 'options', 'correctOption', 'points', 'timerSeconds', 'status', 'reopenCount', 'endTime', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == questionId
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.codeSnippet is string && data.codeSnippet.size() <= 4000
+        && data.options is list && data.options.size() == 4
+        && data.options[0] is string && data.options[0].size() >= 1 && data.options[0].size() <= 300
+        && data.options[1] is string && data.options[1].size() >= 1 && data.options[1].size() <= 300
+        && data.options[2] is string && data.options[2].size() >= 1 && data.options[2].size() <= 300
+        && data.options[3] is string && data.options[3].size() >= 1 && data.options[3].size() <= 300
+        && data.correctOption is number && data.correctOption >= 0 && data.correctOption <= 3
+        && data.points is number && data.points >= 1 && data.points <= 1000
+        && data.timerSeconds is number && data.timerSeconds >= 5 && data.timerSeconds <= 600
+        && data.status in ['draft', 'open', 'closed']
+        && data.reopenCount is number && data.reopenCount >= 0 && data.reopenCount <= 1000
+        && (data.endTime == null || data.endTime is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResponse(data, responseId) {
+      return data.keys().hasAll(['questionId', 'userId', 'userName', 'selectedOption', 'isCorrect', 'scoreEarned', 'attemptRound', 'submittedAt'])
+        && data.keys().hasOnly(['questionId', 'userId', 'userName', 'selectedOption', 'isCorrect', 'scoreEarned', 'attemptRound', 'submittedAt'])
+        && isValidId(data.questionId)
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && data.selectedOption is number && data.selectedOption >= 0 && data.selectedOption <= 3
+        && data.isCorrect is bool
+        && data.scoreEarned is number && data.scoreEarned >= 0 && data.scoreEarned <= 1000
+        && data.attemptRound is number && data.attemptRound >= 0 && data.attemptRound <= 1000
+        && responseId == data.questionId + '_' + string(int(data.attemptRound)) + '_' + data.userId
+        && data.submittedAt is timestamp;
+    }
+
+    // ---------- /users/{userId} ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().totalScore == 0
+        && incoming().stars == 0
+        && incoming().bonusStars == 0
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'totalScore', 'stars', 'bonusStars']);
+      allow delete: if false;
+
+      // Student enrolled classroom index
+      match /enrollments/{roomId} {
+        allow get: if isValidId(userId) && isValidId(roomId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId)
+          && isValidId(roomId)
+          && isOwner(userId)
+          && isValidEnrollment(incoming(), roomId)
+          && incoming().joinedAt == request.time
+          && exists(/databases/$(database)/documents/classrooms/$(roomId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(roomId) && isOwner(userId);
+      }
+    }
+
+    // ---------- /roomCodes/{roomCode} ----------
+    match /roomCodes/{roomCode} {
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidRoomCodeDoc(incoming(), roomCode)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/classrooms/$(incoming().roomId));
+      allow update, delete: if false;
+    }
+
+    // ---------- /classrooms/{roomId} ----------
+    match /classrooms/{roomId} {
+      allow get: if isValidId(roomId)
+        && isSignedIn()
+        && (existing().teacherId == request.auth.uid || isClassroomMember(roomId) || isBootstrappedAdmin());
+      allow list: if isSignedIn()
+        && resource.data.teacherId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(roomId)
+        && isValidClassroom(incoming(), roomId)
+        && incoming().teacherId == request.auth.uid
+        && incoming().activeQuestionId == null
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/roomCodes/$(incoming().roomCode));
+      allow update: if isValidId(roomId)
+        && isSignedIn()
+        && isValidClassroom(incoming(), roomId)
+        && incoming().id == existing().id
+        && incoming().roomCode == existing().roomCode
+        && incoming().teacherId == existing().teacherId
+        && incoming().createdAt == existing().createdAt
+        && (existing().teacherId == request.auth.uid || isBootstrappedAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'activeQuestionId', 'teacherName']);
+      allow delete: if isValidId(roomId)
+        && isSignedIn()
+        && (existing().teacherId == request.auth.uid || isBootstrappedAdmin());
+
+      // ---------- /classrooms/{roomId}/members/{userId} ----------
+      match /members/{userId} {
+        allow get: if isValidId(roomId)
+          && isValidId(userId)
+          && isSignedIn()
+          && (isClassroomTeacher(roomId) || isClassroomMember(roomId) || isBootstrappedAdmin());
+        allow list: if isSignedIn()
+          && (isClassroomTeacher(roomId) || isClassroomMember(roomId) || isBootstrappedAdmin());
+        allow create: if isValidId(roomId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidMember(incoming(), userId)
+          && incoming().score == 0
+          && incoming().autoStars == 0
+          && incoming().bonusStars == 0
+          && incoming().lastResponseId == null
+          && incoming().joinedAt == request.time
+          && exists(/databases/$(database)/documents/classrooms/$(roomId));
+        allow update: if isValidId(roomId)
+          && isValidId(userId)
+          && isSignedIn()
+          && isValidMember(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().joinedAt == existing().joinedAt
+          && (
+            // Teacher Action: Award +1 Bonus Star
+            (
+              (isClassroomTeacher(roomId) || isBootstrappedAdmin())
+              && incoming().bonusStars == existing().bonusStars + 1
+              && incoming().score == existing().score
+              && incoming().autoStars == existing().autoStars
+              && incoming().lastResponseId == existing().lastResponseId
+              && incoming().diff(existing()).affectedKeys().hasOnly(['bonusStars'])
+            )
+            ||
+            // Student Action: Atomically increment own score via a new verified response
+            (
+              isOwner(userId)
+              && incoming().bonusStars == existing().bonusStars
+              && incoming().lastResponseId != null
+              && incoming().lastResponseId != existing().lastResponseId
+              && !exists(/databases/$(database)/documents/classrooms/$(roomId)/responses/$(incoming().lastResponseId))
+              && existsAfter(/databases/$(database)/documents/classrooms/$(roomId)/responses/$(incoming().lastResponseId))
+              && getAfter(/databases/$(database)/documents/classrooms/$(roomId)/responses/$(incoming().lastResponseId)).data.userId == request.auth.uid
+              && incoming().score == existing().score + getAfter(/databases/$(database)/documents/classrooms/$(roomId)/responses/$(incoming().lastResponseId)).data.scoreEarned
+              && incoming().diff(existing()).affectedKeys().hasOnly(['score', 'autoStars', 'lastResponseId'])
+            )
+          );
+        allow delete: if isValidId(roomId)
+          && isValidId(userId)
+          && isSignedIn()
+          && (isOwner(userId) || isClassroomTeacher(roomId) || isBootstrappedAdmin());
+      }
+
+      // ---------- /classrooms/{roomId}/questions/{questionId} ----------
+      match /questions/{questionId} {
+        allow get: if isValidId(roomId)
+          && isValidId(questionId)
+          && isSignedIn()
+          && (isClassroomTeacher(roomId) || isClassroomMember(roomId) || isBootstrappedAdmin());
+        allow list: if isSignedIn()
+          && (isClassroomTeacher(roomId) || isClassroomMember(roomId) || isBootstrappedAdmin());
+        allow create: if isValidId(roomId)
+          && isValidId(questionId)
+          && isValidQuestion(incoming(), questionId)
+          && (isClassroomTeacher(roomId) || isBootstrappedAdmin())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(roomId)
+          && isValidId(questionId)
+          && isValidQuestion(incoming(), questionId)
+          && (isClassroomTeacher(roomId) || isBootstrappedAdmin())
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'text', 'codeSnippet', 'options', 'correctOption', 'points',
+            'timerSeconds', 'status', 'reopenCount', 'endTime', 'updatedAt'
+          ]);
+        allow delete: if isValidId(roomId)
+          && isValidId(questionId)
+          && (isClassroomTeacher(roomId) || isBootstrappedAdmin());
+      }
+
+      // ---------- /classrooms/{roomId}/responses/{responseId} ----------
+      match /responses/{responseId} {
+        allow get: if isValidId(roomId)
+          && isValidId(responseId)
+          && isSignedIn()
+          && (isClassroomTeacher(roomId) || existing().userId == request.auth.uid || isBootstrappedAdmin());
+        allow list: if isSignedIn()
+          && (
+            isClassroomTeacher(roomId)
+            || resource.data.userId == request.auth.uid
+            || isBootstrappedAdmin()
+          );
+        allow create: if isValidId(roomId)
+          && isValidId(responseId)
+          && isSignedIn()
+          && isValidResponse(incoming(), responseId)
+          && isClassroomMember(roomId)
+          && incoming().submittedAt == request.time
+          && exists(/databases/$(database)/documents/classrooms/$(roomId)/questions/$(incoming().questionId))
+          && get(/databases/$(database)/documents/classrooms/$(roomId)/questions/$(incoming().questionId)).data.status == 'open'
+          && incoming().attemptRound == get(/databases/$(database)/documents/classrooms/$(roomId)/questions/$(incoming().questionId)).data.reopenCount
+          && (
+            get(/databases/$(database)/documents/classrooms/$(roomId)/questions/$(incoming().questionId)).data.endTime == null
+            || request.time <= get(/databases/$(database)/documents/classrooms/$(roomId)/questions/$(incoming().questionId)).data.endTime + duration.value(5, 's')
+          )
+          && incoming().isCorrect == (incoming().selectedOption == get(/databases/$(database)/documents/classrooms/$(roomId)/questions/$(incoming().questionId)).data.correctOption)
+          && incoming().scoreEarned == (
+            incoming().isCorrect
+              ? get(/databases/$(database)/documents/classrooms/$(roomId)/questions/$(incoming().questionId)).data.points
+              : 0
+          );
+        allow update, delete: if false;
+      }
+    }
+  }
+}

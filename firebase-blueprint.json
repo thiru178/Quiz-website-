@@ -1,0 +1,315 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and cumulative stats stored per authenticated UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["teacher", "student"]
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "stars": {
+          "type": "number"
+        },
+        "bonusStars": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "totalScore", "stars", "bonusStars", "createdAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Index document linking a student to a joined classroom for scoped dashboard queries.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "roomCode", "name", "teacherName", "joinedAt"]
+    },
+    "RoomCodeLookup": {
+      "title": "RoomCodeLookup",
+      "description": "Direct O(1) lookup document mapping a 6-character uppercase room code to a classroom ID.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "teacherId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "roomCode", "name", "teacherId", "teacherName", "createdAt"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "A DSA training classroom managed by a teacher.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "teacherId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "activeQuestionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "roomCode", "teacherId", "teacherName", "createdAt"]
+    },
+    "ClassroomMember": {
+      "title": "ClassroomMember",
+      "description": "Non-PII classroom member record used for real-time leaderboard and bonus star awarding.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "score": {
+          "type": "number"
+        },
+        "autoStars": {
+          "type": "number"
+        },
+        "bonusStars": {
+          "type": "number"
+        },
+        "lastResponseId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "name", "score", "autoStars", "bonusStars", "lastResponseId", "joinedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Live or past DSA multiple-choice quiz question in a classroom.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "codeSnippet": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "options": {
+          "type": "array",
+          "description": "Exactly 4 multiple-choice option strings."
+        },
+        "correctOption": {
+          "type": "number"
+        },
+        "points": {
+          "type": "number"
+        },
+        "timerSeconds": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "open", "closed"]
+        },
+        "reopenCount": {
+          "type": "number"
+        },
+        "endTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "text", "codeSnippet", "options", "correctOption", "points", "timerSeconds", "status", "reopenCount", "createdAt", "updatedAt"]
+    },
+    "Response": {
+      "title": "Response",
+      "description": "Immutable student response for a specific question and reopen round.",
+      "type": "object",
+      "properties": {
+        "questionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "selectedOption": {
+          "type": "number"
+        },
+        "isCorrect": {
+          "type": "boolean"
+        },
+        "scoreEarned": {
+          "type": "number"
+        },
+        "attemptRound": {
+          "type": "number"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["questionId", "userId", "userName", "selectedOption", "isCorrect", "scoreEarned", "attemptRound", "submittedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents (restricted to owner)."
+    },
+    "/users/{userId}/enrollments/{roomId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Student enrolled classroom index for scoped dashboard queries."
+    },
+    "/roomCodes/{roomCode}": {
+      "schema": { "$ref": "#/entities/RoomCodeLookup" },
+      "description": "Single-document room code lookup mapping to classroom IDs."
+    },
+    "/classrooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "Classrooms created by teachers."
+    },
+    "/classrooms/{roomId}/members/{userId}": {
+      "schema": { "$ref": "#/entities/ClassroomMember" },
+      "description": "Classroom roster and leaderboard stats without PII."
+    },
+    "/classrooms/{roomId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Questions pushed live or saved as drafts inside a classroom."
+    },
+    "/classrooms/{roomId}/responses/{responseId}": {
+      "schema": { "$ref": "#/entities/Response" },
+      "description": "Immutable quiz submissions keyed by questionId_attemptRound_userId."
+    }
+  }
+}

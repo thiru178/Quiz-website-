@@ -1,0 +1,6 @@
+{
+  "name": "AlgoRoom",
+  "description": "Real-time interactive classroom quiz platform for Data Structures and Algorithms training sessions with live teacher controls, synced timers, leaderboards, and revision history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
